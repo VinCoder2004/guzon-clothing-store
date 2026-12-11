@@ -477,12 +477,12 @@ function App() {
     setDrawer('checkout')
   }
 
-  return <div className={`site-shell ${scrolled ? 'is-scrolled' : ''}`}>
+  return <div className={`site-shell editorial-store ${scrolled ? 'is-scrolled' : ''}`}>
     <a className="skip-link" href="#shop">Skip to products</a>
-    <div className="announcement">A LITTLE SOMETHING FOR YOUR EVERYDAY <span>—</span> DISCOVER THE NEW COLLECTION <ArrowUpRight size={12}/></div>
+    <div className="announcement"><span>THE EVERYDAY UNIFORM, REWORKED</span><b aria-hidden="true">✳</b><span>NEW SEASON / NEW PERSPECTIVES</span><ArrowUpRight size={12}/></div>
     <header className="header">
-      <button className="icon-button mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label={mobileNav ? "Close menu" : "Open menu"} aria-controls="primary-navigation" aria-expanded={mobileNav}><Menu size={21}/></button>
-      <a className="wordmark" href="#top" onClick={() => {setCategory('All');setQuery('')}}><b className="wm-p">P</b>retail</a>
+      <button className="icon-button mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label={mobileNav ? "Close menu" : "Open menu"} aria-controls="primary-navigation" aria-expanded={mobileNav}>{mobileNav ? <X size={21}/> : <Menu size={21}/>}</button>
+      <a className="wordmark" href="#top" aria-label="P Retail home" onClick={() => {setCategory('All');setQuery('')}}><b className="wm-p">P/</b><span>RETAIL</span></a>
       <nav id="primary-navigation" className={`main-nav ${mobileNav ? 'nav-open' : ''}`} aria-label="Shopping categories">
         {filterCategories.map(n=><button key={n} className={n===category?'nav-active':''} onClick={()=>browseCollection(n)}>{n==='All'?'Shop all':n}</button>)}
       </nav>
@@ -497,16 +497,32 @@ function App() {
     {searchOpen && <div id="mobile-search-panel" className="mobile-search" role="search"><Search size={17}/><input autoFocus value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){goShop();setSearchOpen(false)}}} placeholder="Search pieces" aria-label="Search pieces"/><button className="icon-button" aria-label="Close search" onClick={()=>setSearchOpen(false)}><X size={18}/></button></div>}
 
     <main id="top" tabIndex={-1}>
-      <section className="hero">
-        <img className="hero-image" src="https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=2200&q=90" alt="Editorial fashion campaign" fetchPriority="high" decoding="async" />
-        <div className="hero-shade" />
-        <div className="hero-copy">
-          <p className="eyebrow light">THE WARM-DAY EDIT</p>
-          <h1><span className="line"><span>Dressed for</span></span><span className="line"><span><em>warm days.</em></span></span></h1>
-          <p className="hero-description">Easy silhouettes. Honest colors.<br/>Pieces you'll reach for every day.</p>
-          <button className="button button-light" onClick={goShop}>SHOP THE COLLECTION <ArrowRight size={15}/></button>
+      <section className="editorial-hero" aria-labelledby="hero-title">
+        <div className="editorial-kicker"><span>INDEPENDENT STYLE / P RETAIL CLOTHING</span><span>COLLECTION 001&nbsp; — &nbsp;EVERYDAY FORM</span></div>
+        <div className="editorial-hero-grid">
+          <div className="editorial-hero-copy">
+            <p className="eyebrow">THE NEW EVERYDAY / 2026</p>
+            <h1 id="hero-title">MAKE<br/><span>ROOM</span><br/>FOR <em>YOU.</em></h1>
+            <p className="editorial-hero-description">Everyday staples. Considered details.<br/>Made for the way you move.</p>
+            <button className="button button-dark" onClick={goShop}>EXPLORE THE COLLECTION <ArrowRight size={15}/></button>
+            <div className="editorial-hero-meta"><span>01 / FIND YOUR FORM</span><span>DESIGNED FOR EVERY DAY</span></div>
+          </div>
+          <div className="editorial-collage" aria-label="P Retail fashion editorial">
+            <div className="collage-photo collage-main">
+              <img src="https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1200&q=88" alt="Friends wearing contemporary everyday fashion" fetchPriority="high" decoding="async" />
+              <span className="collage-caption">01 / THE EVERYDAY EDIT</span>
+            </div>
+            <div className="collage-side">
+              <div className="collage-photo collage-secondary"><img src="https://images.unsplash.com/photo-1485230895905-ec40ba36b9bc?auto=format&fit=crop&w=760&q=85" alt="Relaxed contemporary outfit" decoding="async"/><span className="collage-caption">02 / EASY LAYERS</span></div>
+              <div className="collage-poster"><span>ISSUE NO. 01</span><strong>P<span>/</span>R</strong><p>THE PIECES<br/>YOU LIVE IN.</p><i>EST. FOR EVERYDAY ↗</i></div>
+            </div>
+            <div className="collage-index">P/001</div>
+          </div>
         </div>
+        <div className="editorial-hero-footer"><span>GOOD FIT. GOOD FEEL. NO FUSS.</span><span>SCROLL TO EXPLORE ↓</span></div>
       </section>
+
+      <div className="editorial-marquee" aria-label="P Retail Clothing, everyday style"><div className="marquee-track"><span>P/RETAIL</span><b>✳</b><span>EVERYDAY, REWORKED</span><b>✳</b><span>WEAR IT YOUR WAY</span><b>✳</b><span>P/RETAIL</span><b>✳</b><span>EVERYDAY, REWORKED</span><b>✳</b><span>WEAR IT YOUR WAY</span><b>✳</b></div></div>
 
       <div className="trust-strip">{trustItems.map(t=>{const Icon={truck:Truck,shield:ShieldCheck,card:CreditCard,box:Package}[t.icon];return <div className="trust-item" key={t.title}><Icon size={20}/><span>{t.title}<small>{t.text}</small></span></div>})}</div>
 
@@ -531,14 +547,14 @@ function App() {
         </>}
       </section>
 
-      <section className="intro section-wrap reveal">
-        <p className="eyebrow">A MORE CONSIDERED WARDROBE</p>
-        <h2>Easy to wear,<br/><em>easy to repeat.</em></h2>
-        <p className="intro-text">The pieces you reach for, again and again. P Retail brings together effortless essentials and modern favorites for wherever the day takes you.</p>
+      <section className="intro section-wrap brand-interlude reveal">
+        <div className="interlude-index">P/02 <span>—</span> OUR POINT OF VIEW</div>
+        <div className="interlude-main"><p className="eyebrow">A MORE CONSIDERED WARDROBE</p><h2>GOOD CLOTHES.<br/><em>GOOD DAYS.</em></h2></div>
+        <div className="interlude-side"><p className="intro-text">The pieces you reach for, again and again. P Retail brings together everyday essentials and modern favorites for wherever the day takes you.</p><button className="text-link" onClick={goShop}>FIND YOUR NEXT FAVORITE <ArrowRight size={15}/></button></div>
       </section>
 
       <section className="category-editorial section-wrap">
-        <div className="section-heading reveal"><div><p className="eyebrow">FIND YOUR EVERYDAY</p><h2>Shop by <em>mood.</em></h2></div><span className="section-note">A FEW GOOD PLACES TO START</span></div>
+        <div className="section-heading reveal"><div><p className="eyebrow">02 / FIND YOUR FORM</p><h2>SHOP BY <em>MOOD.</em></h2></div><span className="section-note">A FEW GOOD PLACES TO START</span></div>
         <div className="category-grid reveal">
           <button className="category-tile tile-large" onClick={()=>browseCollection('Tops')}><img src="https://images.unsplash.com/photo-1485230895905-ec40ba36b9bc?auto=format&fit=crop&w=1100&q=85" alt="Tops collection"/><span className="tile-label"><small>01 / THE FOUNDATION</small><strong>Easy <em>layers</em></strong><i>SHOP TOPS <ArrowUpRight size={14}/></i></span></button>
           <button className="category-tile" onClick={()=>browseCollection('Bottoms')}><img src="https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=900&q=85" alt="Bottoms collection"/><span className="tile-label"><small>02 / THE EVERYDAY</small><strong>Off-duty <em>ease</em></strong><i>SHOP BOTTOMS <ArrowUpRight size={14}/></i></span></button>
@@ -546,12 +562,12 @@ function App() {
         </div>
       </section>
 
-      <section className="campaign section-wrap reveal"><div className="campaign-image"><img src="https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=1300&q=90" alt="P Retail campaign"/></div><div className="campaign-copy"><p className="eyebrow">THE P RETAIL POINT OF VIEW</p><h2>Simple colors,<br/><em>worn often.</em></h2><p>We believe getting dressed should feel simple. Start with the pieces that work hard, feel good, and make getting out the door a little easier.</p><button className="text-link" onClick={()=>document.getElementById('shop').scrollIntoView({behavior:'smooth'})}>FIND YOUR NEXT FAVORITE <ArrowRight size={15}/></button></div></section>
+      <section className="campaign section-wrap reveal"><div className="campaign-image"><img src="https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=1300&q=90" alt="P Retail contemporary fashion editorial" loading="lazy"/></div><div className="campaign-copy"><p className="eyebrow">03 / THE P RETAIL POINT OF VIEW</p><h2>LESS NOISE.<br/><em>MORE YOU.</em></h2><p>We believe getting dressed should feel simple. Start with pieces that work hard, feel good, and make getting out the door a little easier.</p><button className="text-link" onClick={goShop}>EXPLORE THE COLLECTION <ArrowRight size={15}/></button><span className="campaign-index">P/RETAIL — EVERYDAY, REWORKED</span></div></section>
 
 
     </main>
 
-    <footer className="footer"><div className="footer-top"><div className="footer-brand"><a className="wordmark" href="#top"><b className="wm-p">P</b>retail</a><p>Everyday pieces.<br/>Made for your moments.</p></div><div className="footer-col"><strong>EXPLORE</strong><a href="#shop" onClick={()=>setCategory('All')}>Shop all</a><a href="#shop" onClick={()=>setCategory('Tops')}>Tops</a><a href="#shop" onClick={()=>setCategory('Bottoms')}>Bottoms</a><a href="#shop" onClick={()=>setCategory('Accessories')}>Accessories</a></div><div className="footer-col"><strong>YOUR ACCOUNT</strong><button onClick={()=>setDrawer('account')}>Sign in / Register</button><button onClick={()=>setDrawer('cart')}>Shopping bag ({cartCount})</button><button onClick={()=>setDrawer('wishlist')}>Saved items ({wishlist.length})</button></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} P RETAIL CLOTHING. ALL RIGHTS RESERVED.</span></div></footer>
+    <footer className="footer"><div className="footer-top"><div className="footer-brand"><a className="wordmark" href="#top" aria-label="P Retail home"><b className="wm-p">P/</b><span>RETAIL</span></a><p>Everyday pieces.<br/>Made for your moments.</p></div><div className="footer-col"><strong>EXPLORE</strong><a href="#shop" onClick={()=>setCategory('All')}>Shop all</a><a href="#shop" onClick={()=>setCategory('Tops')}>Tops</a><a href="#shop" onClick={()=>setCategory('Bottoms')}>Bottoms</a><a href="#shop" onClick={()=>setCategory('Accessories')}>Accessories</a></div><div className="footer-col"><strong>YOUR ACCOUNT</strong><button onClick={()=>setDrawer('account')}>Sign in / Register</button><button onClick={()=>setDrawer('cart')}>Shopping bag ({cartCount})</button><button onClick={()=>setDrawer('wishlist')}>Saved items ({wishlist.length})</button></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} P RETAIL CLOTHING. ALL RIGHTS RESERVED.</span></div></footer>
 
     {notice && <div className="toast" role="status" aria-live="polite"><Check size={15}/>{notice}</div>}
 
