@@ -6,7 +6,7 @@ import { trustItems } from './storeConfig'
 import useReveal from './hooks/useReveal'
 import AccountPanel from './components/AccountPanel'
 import { friendlyAuthError } from './lib/authErrors'
-import { Search, ShoppingBag, UserRound, Heart, Menu, X, ArrowRight, ArrowUpRight, ChevronDown, Plus, Minus, SlidersHorizontal, Check, Trash2, Truck, ShieldCheck, CreditCard, Package } from 'lucide-react'
+import { Search, ShoppingBag, UserRound, Heart, Menu, X, ArrowRight, ArrowUpRight, ChevronDown, Plus, Minus, SlidersHorizontal, Check, Trash2, Truck, ShieldCheck, CreditCard, Package, PackageCheck } from 'lucide-react'
 
 const demoProducts = [
   { id: 1, name: 'The Everyday Shirt', category: 'Tops', price: 899, oldPrice: null, color: 'Ivory', sizes: ['XS','S','M','L','XL'], tag: 'BESTSELLER', image: 'https://images.unsplash.com/photo-1598033129183-c4f50c736f10?auto=format&fit=crop&w=1000&q=85', description: 'A relaxed everyday essential, cut with a clean silhouette and a soft, breathable hand feel.' },
@@ -20,13 +20,37 @@ const demoProducts = [
 ]
 const money = n => `₱${Number(n).toLocaleString('en-PH')}`
 
+// Customer-facing collections intentionally group the smaller inventory categories.
+// These labels match the live category names used by the P Retail Clothing catalog.
+const categoryGroups = {
+  Tops: ['t-shirts', 'polo shirts', 'tops', 'shirts'],
+  Bottoms: ['jeans', 'shorts', 'trousers', 'pants', 'bottoms'],
+  Outerwear: ['hoodies', 'jackets', 'coats', 'sweatshirts', 'outerwear'],
+}
+const normalizeCategory = value => String(value ?? '').trim().toLocaleLowerCase()
+const matchesCategory = (productCategory, selectedCategory) => {
+  if (selectedCategory === 'All') return true
+  const actual = normalizeCategory(productCategory)
+  const groupedValues = categoryGroups[selectedCategory]
+  return groupedValues
+    ? groupedValues.includes(actual)
+    : actual === normalizeCategory(selectedCategory)
+}
+
 function App() {
   useReveal()
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => { const on = () => setScrolled(window.scrollY > 40); on(); window.addEventListener('scroll', on, { passive: true }); return () => window.removeEventListener('scroll', on) }, [])
   const [category, setCategory] = useState('All')
   const [query, setQuery] = useState('')
-  const [cart, setCart] = useState([])
+  const [cart, setCart] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('pr_cart') || '[]')
+      return Array.isArray(saved) ? saved.filter(item => item && item.id && Number(item.qty) > 0).map(item => ({ ...item, qty: Number(item.qty), price: Number(item.price || 0) })) : []
+    } catch {
+      return []
+    }
+  })
   const [wishlist, setWishlist] = useState(() => { try { return JSON.parse(localStorage.getItem('pr_wishlist') || '[]') } catch { return [] } })
   const [selected, setSelected] = useState(null)
   const [selectedSize, setSelectedSize] = useState('')
@@ -47,6 +71,8 @@ function App() {
   const [checkoutForm, setCheckoutForm] = useState({ fullName: '', phone: '', address: '', barangay: '', city: '', postalCode: '', notes: '' })
   const [placeOrderBusy, setPlaceOrderBusy] = useState(false)
   const checkoutAttemptRef = useRef({ signature: '', key: '' })
+  const modalRef = useRef(null)
+  const drawerRef = useRef(null)
   const [orderPlaced, setOrderPlaced] = useState(false)
   const [placedOrder, setPlacedOrder] = useState(null)
   const [orders, setOrders] = useState([])
@@ -64,20 +90,46 @@ function App() {
 
   const products = catalogProducts ?? demoProducts
   const visibleProducts = useMemo(() => {
-    let list = products.filter(p => (category === 'All' || p.category === category) && (!inStockOnly || p.inStock !== false) && `${p.name} ${p.category} ${p.color}`.toLowerCase().includes(query.toLowerCase()))
+    const searchTerm = query.trim().toLocaleLowerCase()
+    let list = products.filter(p => {
+      const searchable = [p.name, p.category, p.color, p.description, ...(p.sizes || [])]
+        .filter(Boolean).join(' ').toLocaleLowerCase()
+      return matchesCategory(p.category, category)
+        && (!inStockOnly || p.inStock !== false)
+        && (!searchTerm || searchable.includes(searchTerm))
+    })
     if (sort === 'low') list = [...list].sort((a,b) => a.price-b.price)
     if (sort === 'high') list = [...list].sort((a,b) => b.price-a.price)
     return list
   }, [products, category, query, sort, inStockOnly])
   useEffect(() => { try { localStorage.setItem('pr_wishlist', JSON.stringify(wishlist)) } catch { /* storage unavailable */ } }, [wishlist])
-  const filterCategories = useMemo(() => ['All', ...new Set(products.map(p => p.category).filter(Boolean))], [products])
+  useEffect(() => { try { localStorage.setItem('pr_cart', JSON.stringify(cart)) } catch { /* storage unavailable */ } }, [cart])
+  const filterCategories = useMemo(() => {
+    const actualCategories = [...new Set(products.map(p => p.category).filter(Boolean))]
+    const normalizedActual = new Set(actualCategories.map(normalizeCategory))
+    const groupedActual = new Set(Object.values(categoryGroups).flat())
+    const collectionLabels = ['Tops', 'Bottoms', 'Outerwear']
+      .filter(label => categoryGroups[label].some(name => normalizedActual.has(name)))
+    const standaloneCategories = actualCategories.filter(name => !groupedActual.has(normalizeCategory(name)))
+    return ['All', ...collectionLabels, ...standaloneCategories]
+  }, [products])
   const cartCount = cart.reduce((n, item) => n + item.qty, 0)
   const wishedProducts = useMemo(() => products.filter(p => wishlist.includes(p.id)), [products, wishlist])
   const subtotal = cart.reduce((n, item) => n + item.price * item.qty, 0)
   const flash = (message, ms = 2600) => { setNotice(message); window.clearTimeout(flash.timer); flash.timer = window.setTimeout(() => setNotice(''), ms) }
   const showAuth = (text, tone = 'error') => { setAuthMessage(text); setAuthTone(tone) }
   const changeAuthMode = m => { setAuthMode(m); showAuth('') }
-  const goShop = () => document.getElementById('shop')?.scrollIntoView({ behavior: 'smooth' })
+  const goShop = () => document.getElementById('shop')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const browseCollection = collection => {
+    setCategory(collection)
+    setQuery('')
+    setInStockOnly(false)
+    setSort('featured')
+    setMobileNav(false)
+    goShop()
+  }
+  const hasActiveFilters = category !== 'All' || Boolean(query.trim()) || inStockOnly || sort !== 'featured'
+  const clearFilters = () => { setCategory('All'); setQuery(''); setInStockOnly(false); setSort('featured') }
 
   const resolveCustomerProfile = async user => {
     if (!supabase || !user?.id) return null
@@ -160,6 +212,56 @@ function App() {
     })
   }, [])
   useEffect(() => { if (catalogIntegrationEnabled) loadCatalog() }, [loadCatalog])
+
+  // Treat the product detail and side panel as real dialogs for keyboard and screen-reader users.
+  useEffect(() => {
+    const layer = selected ? modalRef.current : drawer ? drawerRef.current : null
+    if (!layer) return undefined
+
+    const previousFocus = document.activeElement
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    const getFocusable = () => [...layer.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )].filter(element => element.offsetParent !== null && element.getAttribute('aria-hidden') !== 'true')
+
+    const initialFocus = layer.querySelector('.close-button') || layer.querySelector('.drawer-head button') || getFocusable()[0]
+    initialFocus?.focus()
+
+    const onKeyDown = event => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (selected) setSelected(null)
+        else setDrawer('')
+        return
+      }
+      if (event.key !== 'Tab') return
+      const focusable = getFocusable()
+      if (!focusable.length) {
+        event.preventDefault()
+        layer.focus()
+        return
+      }
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = previousOverflow
+      if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus()
+    }
+  }, [drawer, selected])
+
   const addToCart = (product, size) => {
     if (!size) { flash('Please select a size first.'); return }
     const variant = product.variants?.find(v => String(v.size) === String(size)) || null
@@ -376,26 +478,27 @@ function App() {
   }
 
   return <div className={`site-shell ${scrolled ? 'is-scrolled' : ''}`}>
+    <a className="skip-link" href="#shop">Skip to products</a>
     <div className="announcement">A LITTLE SOMETHING FOR YOUR EVERYDAY <span>—</span> DISCOVER THE NEW COLLECTION <ArrowUpRight size={12}/></div>
     <header className="header">
-      <button className="icon-button mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Open menu" aria-expanded={mobileNav}><Menu size={21}/></button>
+      <button className="icon-button mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label={mobileNav ? "Close menu" : "Open menu"} aria-controls="primary-navigation" aria-expanded={mobileNav}><Menu size={21}/></button>
       <a className="wordmark" href="#top" onClick={() => {setCategory('All');setQuery('')}}><b className="wm-p">P</b>retail</a>
-      <nav className={`main-nav ${mobileNav ? 'nav-open' : ''}`}>
-        {filterCategories.map(n=><button key={n} className={n===category?'nav-active':''} onClick={()=>{setCategory(n);setMobileNav(false);goShop()}}>{n==='All'?'Shop all':n}</button>)}
+      <nav id="primary-navigation" className={`main-nav ${mobileNav ? 'nav-open' : ''}`} aria-label="Shopping categories">
+        {filterCategories.map(n=><button key={n} className={n===category?'nav-active':''} onClick={()=>browseCollection(n)}>{n==='All'?'Shop all':n}</button>)}
       </nav>
       <div className="header-actions">
-        <label className="search-box"><Search size={17}/><input value={query} onChange={e=>{setQuery(e.target.value);document.getElementById('shop')?.scrollIntoView({behavior:'smooth'})}} placeholder="Search pieces" /></label>
-        <button className="icon-button search-toggle" aria-label="Search" aria-expanded={searchOpen} onClick={()=>setSearchOpen(o=>!o)}><Search size={19}/></button>
+        <label className="search-box"><Search size={17}/><input aria-label="Search products" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')goShop()}} placeholder="Search pieces" /></label>
+        <button className="icon-button search-toggle" aria-label="Search" aria-controls="mobile-search-panel" aria-expanded={searchOpen} onClick={()=>setSearchOpen(o=>!o)}><Search size={19}/></button>
         <button className="icon-button wish-trigger" aria-label={`Saved items (${wishlist.length})`} onClick={()=>setDrawer('wishlist')}><Heart size={19}/>{wishlist.length>0 && <span className="bag-count">{wishlist.length}</span>}</button>
         <button className="icon-button account-trigger" aria-label="Account" onClick={()=>setDrawer('account')}><UserRound size={19}/></button>
-        <button className="icon-button bag-trigger" aria-label="Shopping bag" onClick={()=>setDrawer('cart')}><ShoppingBag size={19}/><span key={cartCount} className="bag-count pop">{cartCount}</span></button>
+        <button className="icon-button bag-trigger" aria-label={`Shopping bag, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`} onClick={()=>setDrawer('cart')}><ShoppingBag size={19}/><span key={cartCount} className="bag-count pop">{cartCount}</span></button>
       </div>
     </header>
-    {searchOpen && <div className="mobile-search"><Search size={17}/><input autoFocus value={query} onChange={e=>{setQuery(e.target.value);goShop()}} placeholder="Search pieces" aria-label="Search pieces"/><button className="icon-button" aria-label="Close search" onClick={()=>setSearchOpen(false)}><X size={18}/></button></div>}
+    {searchOpen && <div id="mobile-search-panel" className="mobile-search" role="search"><Search size={17}/><input autoFocus value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){goShop();setSearchOpen(false)}}} placeholder="Search pieces" aria-label="Search pieces"/><button className="icon-button" aria-label="Close search" onClick={()=>setSearchOpen(false)}><X size={18}/></button></div>}
 
-    <main id="top">
+    <main id="top" tabIndex={-1}>
       <section className="hero">
-        <img className="hero-image" src="https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=2200&q=90" alt="Editorial fashion campaign" />
+        <img className="hero-image" src="https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=2200&q=90" alt="Editorial fashion campaign" fetchPriority="high" decoding="async" />
         <div className="hero-shade" />
         <div className="hero-copy">
           <p className="eyebrow light">THE WARM-DAY EDIT</p>
@@ -419,7 +522,10 @@ function App() {
         {catalogState==='loading' && <ProductSkeletons/>}
         {catalogState==='error' && <div className="empty-state"><Package size={24}/><h3>We couldn't load the collection</h3><p>Please check your connection and try again.</p><button className="text-link" onClick={loadCatalog}>TRY AGAIN <ArrowRight size={14}/></button></div>}
         {(catalogState==='live'||catalogState==='demo') && <>
-          <p className="result-count" aria-live="polite">SHOWING {visibleProducts.length} OF {products.length} PIECES</p>
+          <div className="results-meta">
+            <p className="result-count" aria-live="polite">SHOWING {visibleProducts.length} OF {products.length} PIECES</p>
+            {hasActiveFilters && <button className="clear-filters" type="button" onClick={clearFilters}>CLEAR FILTERS <X size={13}/></button>}
+          </div>
           {visibleProducts.length>0 ? <div className="product-grid">{visibleProducts.map((p,i)=><ProductCard key={p.id} index={i} product={p} wished={wishlist.includes(p.id)} onOpen={openProduct} onToggleWish={toggleWish}/>)}</div>
           : <div className="empty-state"><Search size={24}/><h3>No pieces found</h3><p>Try another search or browse all items.</p><button className="text-link" onClick={()=>{setQuery('');setCategory('All');setInStockOnly(false)}}>CLEAR FILTERS <ArrowRight size={14}/></button></div>}
         </>}
@@ -434,9 +540,9 @@ function App() {
       <section className="category-editorial section-wrap">
         <div className="section-heading reveal"><div><p className="eyebrow">FIND YOUR EVERYDAY</p><h2>Shop by <em>mood.</em></h2></div><span className="section-note">A FEW GOOD PLACES TO START</span></div>
         <div className="category-grid reveal">
-          <button className="category-tile tile-large" onClick={()=>{setCategory('Tops');document.getElementById('shop').scrollIntoView({behavior:'smooth'})}}><img src="https://images.unsplash.com/photo-1485230895905-ec40ba36b9bc?auto=format&fit=crop&w=1100&q=85" alt="Tops collection"/><span className="tile-label"><small>01 / THE FOUNDATION</small><strong>Easy <em>layers</em></strong><i>SHOP TOPS <ArrowUpRight size={14}/></i></span></button>
-          <button className="category-tile" onClick={()=>{setCategory('Bottoms');document.getElementById('shop').scrollIntoView({behavior:'smooth'})}}><img src="https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=900&q=85" alt="Bottoms collection"/><span className="tile-label"><small>02 / THE EVERYDAY</small><strong>Off-duty <em>ease</em></strong><i>SHOP BOTTOMS <ArrowUpRight size={14}/></i></span></button>
-          <button className="category-tile" onClick={()=>{setCategory('Outerwear');document.getElementById('shop').scrollIntoView({behavior:'smooth'})}}><img src="https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=900&q=85" alt="Outerwear collection"/><span className="tile-label"><small>03 / THE FINISHING TOUCH</small><strong>One more <em>layer</em></strong><i>SHOP OUTERWEAR <ArrowUpRight size={14}/></i></span></button>
+          <button className="category-tile tile-large" onClick={()=>browseCollection('Tops')}><img src="https://images.unsplash.com/photo-1485230895905-ec40ba36b9bc?auto=format&fit=crop&w=1100&q=85" alt="Tops collection"/><span className="tile-label"><small>01 / THE FOUNDATION</small><strong>Easy <em>layers</em></strong><i>SHOP TOPS <ArrowUpRight size={14}/></i></span></button>
+          <button className="category-tile" onClick={()=>browseCollection('Bottoms')}><img src="https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=900&q=85" alt="Bottoms collection"/><span className="tile-label"><small>02 / THE EVERYDAY</small><strong>Off-duty <em>ease</em></strong><i>SHOP BOTTOMS <ArrowUpRight size={14}/></i></span></button>
+          <button className="category-tile" onClick={()=>browseCollection('Outerwear')}><img src="https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=900&q=85" alt="Outerwear collection"/><span className="tile-label"><small>03 / THE FINISHING TOUCH</small><strong>One more <em>layer</em></strong><i>SHOP OUTERWEAR <ArrowUpRight size={14}/></i></span></button>
         </div>
       </section>
 
@@ -445,13 +551,13 @@ function App() {
 
     </main>
 
-    <footer className="footer"><div className="footer-top"><div className="footer-brand"><a className="wordmark" href="#top"><b className="wm-p">P</b>retail</a><p>Everyday pieces.<br/>Made for your moments.</p></div><div className="footer-col"><strong>EXPLORE</strong><a href="#shop" onClick={()=>setCategory('All')}>Shop all</a><a href="#shop" onClick={()=>setCategory('Tops')}>Tops</a><a href="#shop" onClick={()=>setCategory('Bottoms')}>Bottoms</a><a href="#shop" onClick={()=>setCategory('Accessories')}>Accessories</a></div><div className="footer-col"><strong>YOUR ACCOUNT</strong><button onClick={()=>setDrawer('account')}>Sign in / Register</button><button onClick={()=>setDrawer('cart')}>Shopping bag ({cartCount})</button><button onClick={()=>setDrawer('wishlist')}>Saved items ({wishlist.length})</button></div></div><div className="footer-bottom"><span>© 2026 P RETAIL CLOTHING. ALL RIGHTS RESERVED.</span></div></footer>
+    <footer className="footer"><div className="footer-top"><div className="footer-brand"><a className="wordmark" href="#top"><b className="wm-p">P</b>retail</a><p>Everyday pieces.<br/>Made for your moments.</p></div><div className="footer-col"><strong>EXPLORE</strong><a href="#shop" onClick={()=>setCategory('All')}>Shop all</a><a href="#shop" onClick={()=>setCategory('Tops')}>Tops</a><a href="#shop" onClick={()=>setCategory('Bottoms')}>Bottoms</a><a href="#shop" onClick={()=>setCategory('Accessories')}>Accessories</a></div><div className="footer-col"><strong>YOUR ACCOUNT</strong><button onClick={()=>setDrawer('account')}>Sign in / Register</button><button onClick={()=>setDrawer('cart')}>Shopping bag ({cartCount})</button><button onClick={()=>setDrawer('wishlist')}>Saved items ({wishlist.length})</button></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} P RETAIL CLOTHING. ALL RIGHTS RESERVED.</span></div></footer>
 
-    {notice && <div className="toast"><Check size={15}/>{notice}</div>}
+    {notice && <div className="toast" role="status" aria-live="polite"><Check size={15}/>{notice}</div>}
 
-    {selected && <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected(null)}}><div className="product-modal"><button className="close-button" aria-label="Close" onClick={()=>setSelected(null)}><X size={20}/></button><div className="modal-product-image"><SafeImage src={selected.image} alt={selected.name} eager/></div><div className="modal-product-copy"><p className="eyebrow">{selected.category}</p><h2>{selected.name}</h2><strong className="modal-price">{money(selected.price)}</strong><p>{selected.description}</p><div className="choice-label">COLOR <span>{selected.color}</span></div><div className="choice-label size-label">SELECT SIZE</div><div className="size-options">{selected.sizes.map(s=>{const variant=selected.variants?.find(v=>String(v.size)===String(s));const soldOut=variant?variant.inStock===false:selected.inStock===false;return <button type="button" key={s} disabled={soldOut} onClick={()=>setSelectedSize(s)} className={selectedSize===s?'size-selected':''}>{s}</button>})}</div>{(() => {const variant=selected.variants?.find(v=>String(v.size)===String(selectedSize));const selectedOut=variant?variant.inStock===false:selected.inStock===false;return <>{selectedOut && <p className="stock-note">THIS SIZE IS CURRENTLY OUT OF STOCK</p>}<button className="button button-dark add-button" disabled={selectedOut} onClick={()=>addToCart(selected,selectedSize)}>ADD TO BAG — {money(variant?.price ?? selected.price)} <ArrowRight size={15}/></button></>})()}</div></div></div>}
+    {selected && <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected(null)}}><div className="product-modal" ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="product-dialog-title" tabIndex={-1}><button className="close-button" aria-label="Close product details" onClick={()=>setSelected(null)}><X size={20}/></button><div className="modal-product-image"><SafeImage src={selected.image} alt={selected.name} eager/></div><div className="modal-product-copy"><p className="eyebrow">{selected.category}</p><h2 id="product-dialog-title">{selected.name}</h2><strong className="modal-price">{money(selected.price)}</strong><p>{selected.description}</p><div className="choice-label">COLOR <span>{selected.color}</span></div><div className="choice-label size-label">SELECT SIZE</div><div className="size-options">{selected.sizes.map(s=>{const variant=selected.variants?.find(v=>String(v.size)===String(s));const soldOut=variant?variant.inStock===false:selected.inStock===false;return <button type="button" key={s} disabled={soldOut} onClick={()=>setSelectedSize(s)} className={selectedSize===s?'size-selected':''}>{s}</button>})}</div>{(() => {const variant=selected.variants?.find(v=>String(v.size)===String(selectedSize));const selectedOut=variant?variant.inStock===false:selected.inStock===false;return <>{selectedOut && <p className="stock-note">THIS SIZE IS CURRENTLY OUT OF STOCK</p>}<button className="button button-dark add-button" disabled={selectedOut} onClick={()=>addToCart(selected,selectedSize)}>ADD TO BAG — {money(variant?.price ?? selected.price)} <ArrowRight size={15}/></button></>})()}</div></div></div>}
 
-    {drawer && <div className="drawer-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setDrawer('')}}><aside className="drawer"><div className="drawer-head"><div><p className="eyebrow">P RETAIL CLOTHING</p><h2>{drawer==='cart'?'Your bag':drawer==='account'?'Your account':drawer==='orders'?'Your orders':drawer==='wishlist'?'Saved items':'Checkout'}</h2></div><button className="icon-button" aria-label="Close" onClick={()=>setDrawer('')}><X size={21}/></button></div>
+    {drawer && <div className="drawer-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setDrawer('')}}><aside className="drawer" ref={drawerRef} role="dialog" aria-modal="true" aria-labelledby="drawer-title" tabIndex={-1}><div className="drawer-head"><div><p className="eyebrow">P RETAIL CLOTHING</p><h2 id="drawer-title">{drawer==='cart'?'Your bag':drawer==='account'?'Your account':drawer==='orders'?'Your orders':drawer==='wishlist'?'Saved items':'Checkout'}</h2></div><button className="icon-button" aria-label="Close" onClick={()=>setDrawer('')}><X size={21}/></button></div>
       {drawer==='wishlist' && (wishedProducts.length===0
         ? <div className="drawer-empty"><Heart size={34}/><h3>Nothing saved yet.</h3><p>Tap the heart on any piece to keep it here.</p><button className="button button-dark" onClick={()=>{setDrawer('');goShop()}}>BROWSE THE COLLECTION <ArrowRight size={14}/></button></div>
         : <div className="cart-lines">{wishedProducts.map(p=><div className="cart-line" key={p.id}><SafeImage src={p.image} alt={p.name}/><div className="cart-line-info"><h3>{p.name}</h3><p>{p.color} · {p.category}</p><strong>{money(p.price)}</strong><div className="qty-control"><button className="text-link" onClick={()=>{setDrawer('');openProduct(p)}}>VIEW PIECE</button><button className="remove-item" onClick={()=>toggleWish(p.id)} aria-label={`Remove ${p.name} from saved items`}><Trash2 size={13}/></button></div></div></div>)}</div>)}

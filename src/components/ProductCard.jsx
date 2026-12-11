@@ -20,10 +20,10 @@ function ProductCard({ product: p, index = 0, wished, onOpen, onToggleWish }) {
   const onSale = p.oldPrice && p.oldPrice > p.price
   const discount = onSale ? Math.round((1 - p.price / p.oldPrice) * 100) : 0
   return (
-    <article className={`product-card ${soldOut ? 'is-sold-out' : ''}`} style={{ '--i': Math.min(index, 11) }}>
+    <article className={`product-card ${soldOut ? 'is-sold-out' : ''}`} style={{ '--i': Math.min(index, 11) }} aria-label={`${p.name}, ${p.color}, ${p.category}`}>
       <div className="product-image-wrap">
         <button type="button" className="product-open" onClick={() => onOpen(p)} aria-label={`View ${p.name}`}>
-          <SafeImage src={p.image} alt={p.name} />
+          <SafeImage src={p.image} alt={p.name} eager={index < 2} />
         </button>
         {soldOut ? <span className="product-tag tag-soldout">SOLD OUT</span>
           : (onSale || p.tag) && <span className={`product-tag ${onSale ? 'tag-sale' : ''}`}>{onSale ? `-${discount}%` : p.tag}</span>}
